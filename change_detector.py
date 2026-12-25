@@ -1,10 +1,9 @@
-
 import hashlib
 
 
 class ChangeDetector:
     def __init__(self):
-        self.previous_hash = None
+        self.seen_hashes = set()
 
     def has_changed(self, text):
         normalized = " ".join(text.split())
@@ -16,9 +15,8 @@ class ChangeDetector:
             normalized.encode("utf-8")
         ).hexdigest()
 
-        if current_hash == self.previous_hash:
+        if current_hash in self.seen_hashes:
             return False
 
-        self.previous_hash = current_hash
+        self.seen_hashes.add(current_hash)
         return True
-

@@ -3,14 +3,13 @@ from pathlib import Path
 
 
 OPTION_PATTERN = re.compile(
-    r"^\s*([A-Za-zА-Яа-яЁё])[\.\):\-]?\s+(.+)$"
+    r"^\s*([A-Za-zА-Яа-яЁё])\s*[\.\):\-]\s+(.+)$"
 )
 
 UI_PATTERNS = [
     re.compile(r"^jutorplace\s*=?$", re.I),
     re.compile(r"^<\s*назад.*$", re.I),
     re.compile(r"^.*neurogymws\.tutorplace\.ru.*$", re.I),
-    re.compile(r"^с\)\s*.*$", re.I),
 ]
 
 NAV_WORDS = {"ЛОГИКА", "ПАМЯТЬ", "ФИГУРЫ", "ПРОФИЛЬ"}
@@ -36,9 +35,7 @@ def clean_lines(text):
         if any(pattern.match(line) for pattern in UI_PATTERNS):
             continue
 
-        words = set(re.findall(r"[А-ЯЁ]+", line.upper()))
-
-        if len(words & NAV_WORDS) >= 2:
+        if line.upper() in NAV_WORDS:
             continue
 
         result.append(line)
@@ -50,9 +47,7 @@ def parse_question(text):
     lines = clean_lines(text)
     matches = [OPTION_PATTERN.match(line) for line in lines]
 
-    options = []
-    option_indices = set()
-
+    options_by_index = {}
     i = 0
 
     while i < len(lines):
@@ -69,33 +64,50 @@ def parse_question(text):
             for index in range(i, j):
                 match = matches[index]
 
-                options.append({
+                options_by_index[index] = {
                     "label": match.group(1),
                     "text": match.group(2).strip(),
-                })
-
-                option_indices.add(index)
+                }
 
         i = j
 
     question_lines = []
 
     for index, line in enumerate(lines):
-        if index in option_indices:
+        if index in options_by_index:
             continue
 
-        if line.lower() in UNMARKED_OPTIONS:
-            options.append({
+        if line.casefold() in UNMARKED_OPTIONS:
+            options_by_index[index] = {
                 "label": None,
                 "text": line,
-            })
+            }
         else:
             question_lines.append(line)
 
+    options = []
+
+    for number, index in enumerate(sorted(options_by_index), start=1):
+        option = options_by_index[index]
+        options.append({
+            "number": number,
+            "label": option["label"],
+            "text": option["text"],
+        })
+
+    question = " ".join(question_lines).strip()
+
+    if options:
+        question_type = "multiple_choice"
+    elif question:
+        question_type = "open_ended"
+    else:
+        question_type = "unknown"
+
     return {
-        "question": " ".join(question_lines).strip(),
+        "question": question,
         "options": options,
-        "question_type": "multiple_choice" if options else "unknown",
+        "question_type": question_type,
         "confidence": "unverified",
     }
 
@@ -116,7 +128,8 @@ if __name__ == "__main__":
 
         print("\nOPTIONS:")
         for option in result["options"]:
-            print(f'{option["label"]}: {option["text"]}')
+            label = f' [{option["label"]}]' if option["label"] else ""
+            print(f'{option["number"]}.{label} {option["text"]}')
 
         print("\nTYPE:", result["question_type"])
         print("CONFIDENCE:", result["confidence"])
