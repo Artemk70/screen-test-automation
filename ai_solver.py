@@ -1,4 +1,5 @@
 import os
+import re
 
 from dotenv import load_dotenv
 from openai import OpenAI
@@ -8,7 +9,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 load_dotenv(os.path.join(BASE_DIR, ".env"))
 
 API_KEY = os.getenv("OPENAI_API_KEY")
-MODEL = os.getenv("OPENAI_MODEL", "gpt-6.3-astra")
+MODEL = os.getenv("OPENAI_MODEL", "qwen2.5:3b")
 
 
 def is_configured():
@@ -26,46 +27,51 @@ def solve_question(question, options=None):
 
     if options:
         options_text = "\n".join(
-            f'{item["number"]}. {item["text"]}'
+            f'{item.get("label") or item["number"]}. {item["text"]}'
             for item in options
         )
-    else:
-        options_text = "Варианты ответа отсутствуют."
-
-    prompt = f"""
+        prompt = f"""
 Вопрос:
 {question}
 
 Варианты ответа:
 {options_text}
 
-Проанализируй вопрос и дай наиболее обоснованный ответ.
+Выбери один правильный вариант.
+Верни только его полный текст без номера, буквы, пояснений и рассуждений.
+"""
+    else:
+        prompt = f"""
+Вопрос:
+{question}
 
-Правила:
-1. Если варианты есть, выбери лучший вариант.
-2. Если вариантов нет, сформулируй ответ самостоятельно.
-3. Не выдумывай факты.
-4. Если информации недостаточно, прямо укажи это.
-5. Объясни выбор кратко.
-6. Отвечай на русском языке.
-
-Используй следующий формат:
-
-ОТВЕТ:
-...
-
-ОБОСНОВАНИЕ:
-...
-
-УВЕРЕННОСТЬ:
-Высокая / Средняя / Низкая
+Это открытый вопрос без вариантов ответа.
+Дай самостоятельный краткий ответ на русском языке.
+Верни только ответ без пояснений, рассуждений и упоминания вариантов.
 """
 
-    client = OpenAI(api_key=API_KEY)
-
-    response = client.responses.create(
+    client = OpenAI(api_key=API_KEY, timeout=120)
+    response = client.chat.completions.create(
         model=MODEL,
-        input=prompt,
+        messages=[
+            {
+                "role": "system",
+                "content": (
+                    "Ты решаешь тесты. Возвращай только правильный ответ "
+                    "без markdown, пояснений и хода рассуждений."
+                ),
+            },
+            {"role": "user", "content": prompt},
+        ],
+        temperature=0,
+        max_tokens=250,
     )
 
-    return response.output_text.strip()
+    answer = response.choices[0].message.content.strip()
+    answer = re.sub(r"^\s*(?:ОТВЕТ|Ответ)\s*:\s*", "", answer)
+    answer = answer.replace("**", "").strip()
+
+    if not answer:
+        raise RuntimeError("Model returned an empty answer")
+
+    return answer.splitlines()[0].strip()

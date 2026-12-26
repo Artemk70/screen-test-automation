@@ -7,7 +7,7 @@ from pathlib import Path
 from PIL import Image
 from io import BytesIO
 
-OUTPUT_DIR = Path.home() / "phone-test" / "captures"
+OUTPUT_DIR = Path(__file__).resolve().parent / "captures"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 CAPTURE_INTERVAL = 2

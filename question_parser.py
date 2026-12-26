@@ -3,13 +3,28 @@ from pathlib import Path
 
 
 OPTION_PATTERN = re.compile(
-    r"^\s*([A-Za-zА-Яа-яЁё])\s*[\.\):\-]\s+(.+)$"
+    r"^\s*([A-Za-zА-Яа-яЁё]|\d+)(?:\s*[\.\):\-]\s+|\s+)(.+)$"
+)
+
+INLINE_OPTION_PATTERN = re.compile(
+    r"(?<!\w)([A-Za-zА-Яа-яЁё]|\d+)\s*[\.\):\-]\s+"
 )
 
 UI_PATTERNS = [
     re.compile(r"^jutorplace\s*=?$", re.I),
     re.compile(r"^<\s*назад.*$", re.I),
     re.compile(r"^.*neurogymws\.tutorplace\.ru.*$", re.I),
+    re.compile(r"^.*tproger\.ru.*$", re.I),
+    re.compile(r"^.*koddo.*$", re.I),
+    re.compile(r"^.*используем (?:куки|cookies).*$", re.I),
+    re.compile(r"^.*выбери один ответ.*$", re.I),
+    re.compile(r"^.*ответ зафиксирован.*$", re.I),
+    re.compile(r"^.*следующий вопрос.*$", re.I),
+    re.compile(r"^.*выйти из теста.*$", re.I),
+    re.compile(r"^.*завершить тест.*$", re.I),
+    re.compile(r"^.*уже есть аккаунт\??.*$", re.I),
+    re.compile(r"^.*пройти ещ[её] раз.*$", re.I),
+    re.compile(r"^нельзя\.\s*[\d\s»xX]*$", re.I),
 ]
 
 NAV_WORDS = {"ЛОГИКА", "ПАМЯТЬ", "ФИГУРЫ", "ПРОФИЛЬ"}
@@ -43,7 +58,105 @@ def clean_lines(text):
     return result
 
 
+def split_inline_options(line):
+    matches = list(INLINE_OPTION_PATTERN.finditer(line))
+
+    if len(matches) < 2:
+        return [line]
+
+    result = []
+    prefix = line[:matches[0].start()].strip()
+
+    if prefix:
+        result.append(prefix)
+
+    for index, match in enumerate(matches):
+        end = (
+            matches[index + 1].start()
+            if index + 1 < len(matches)
+            else len(line)
+        )
+        option_text = line[match.end():end].strip()
+        result.append(f"{match.group(1)}. {option_text}")
+
+    return result
+
+
+def normalize_option_lines(text):
+    result = []
+    bullet_number = 0
+
+    for line in text.splitlines():
+        stripped = line.strip()
+
+        if re.match(r"^[-•]\s+", stripped):
+            stripped = re.sub(r"^[-•]\s+", "", stripped)
+            parts = re.split(r"\s+[-•]\s+", stripped)
+
+            for part in parts:
+                if part.strip():
+                    bullet_number += 1
+                    result.append(f"{bullet_number}. {part.strip()}")
+        else:
+            result.extend(split_inline_options(line))
+
+    return "\n".join(result)
+
+
+def parse_paragraph_options(text):
+    paragraphs = []
+
+    for block in re.split(r"\n\s*\n", text):
+        lines = clean_lines(block)
+        paragraph = " ".join(lines).strip()
+
+        if paragraph:
+            paragraphs.append(paragraph)
+
+    for index, paragraph in enumerate(paragraphs):
+        if "?" not in paragraph:
+            continue
+
+        candidates = paragraphs[index + 1:]
+
+        if len(candidates) < 2:
+            continue
+
+        if any(OPTION_PATTERN.match(candidate) for candidate in candidates):
+            continue
+
+        candidates = [
+            re.sub(r"^[-•]\s+", "", candidate).strip()
+            for candidate in candidates
+        ]
+
+        question_text = " ".join(paragraphs[:index + 1])
+        question = question_text.split("?", 1)[0].rstrip() + "?"
+        options = [
+            {
+                "number": number,
+                "label": None,
+                "text": candidate,
+            }
+            for number, candidate in enumerate(candidates, start=1)
+        ]
+
+        return {
+            "question": question,
+            "options": options,
+            "question_type": "multiple_choice",
+            "confidence": "unverified",
+        }
+
+    return None
+
+
 def parse_question(text):
+    paragraph_result = parse_paragraph_options(text)
+    if paragraph_result is not None:
+        return paragraph_result
+
+    text = normalize_option_lines(text)
     lines = clean_lines(text)
     matches = [OPTION_PATTERN.match(line) for line in lines]
 

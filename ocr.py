@@ -4,7 +4,7 @@ import sys
 import time
 from pathlib import Path
 
-IMAGE_PATH = Path.home() / "phone-test" / "captures" / "latest.png"
+IMAGE_PATH = Path(__file__).resolve().parent / "captures" / "latest.png"
 OCR_INTERVAL = 2
 
 
