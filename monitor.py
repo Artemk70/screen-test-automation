@@ -79,7 +79,7 @@ def recognize_text():
 def is_probable_question(result):
     question = result["question"].strip()
 
-    if len(question) < 5:
+    if len(question) < 10 or not any(char.isalpha() for char in question):
         return False
 
     if result["options"] or "?" in question:
@@ -176,6 +176,16 @@ def log_error(error):
         file.write(f"{datetime.now().isoformat()}: {error}\n")
 
 
+def save_debug_snapshot(raw_text, result, number):
+    timestamp = datetime.now().strftime("%Y%m%dT%H%M%S")
+    stem = f"question_{timestamp}_{number}"
+    shutil.copyfile(IMAGE_PATH, OUTPUT_DIR / f"{stem}.png")
+    (OUTPUT_DIR / f"{stem}.txt").write_text(
+        f"RAW OCR:\n{raw_text}\n\nPARSED:\n{result!r}\n",
+        encoding="utf-8",
+    )
+
+
 def main():
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     last_signature = None
@@ -194,6 +204,11 @@ def main():
                     signature = question_signature(result)
 
                     if signature != last_signature:
+                        save_debug_snapshot(
+                            text,
+                            result,
+                            processed_count + 1,
+                        )
                         answer = solve_question(
                             result["question"],
                             result["options"],

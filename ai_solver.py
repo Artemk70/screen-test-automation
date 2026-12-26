@@ -45,9 +45,12 @@ def solve_question(question, options=None):
 Вопрос:
 {question}
 
-Это открытый вопрос без вариантов ответа.
-Дай самостоятельный краткий ответ на русском языке.
-Верни только ответ без пояснений, рассуждений и упоминания вариантов.
+Это открытый технический вопрос без вариантов ответа.
+Дай точный ответ на русском языке из 3–5 предложений.
+Сначала дай определение, затем раскрой ключевые аспекты и ответь на все части вопроса.
+Если уместно, приведи короткий пример или команды.
+Не выдумывай факты и не упоминай отсутствие вариантов.
+Верни только сам ответ без описания своих рассуждений.
 """
 
     client = OpenAI(api_key=API_KEY, timeout=120)
@@ -57,14 +60,16 @@ def solve_question(question, options=None):
             {
                 "role": "system",
                 "content": (
-                    "Ты решаешь тесты. Возвращай только правильный ответ "
-                    "без markdown, пояснений и хода рассуждений."
+                    "Ты эксперт по Linux, DevOps и IT. Отвечай точно и по существу. "
+                    "Для вопроса с вариантами возвращай только текст правильного варианта. "
+                    "Для открытого вопроса давай полный, но компактный ответ. "
+                    "Не используй markdown и не описывай ход рассуждений."
                 ),
             },
             {"role": "user", "content": prompt},
         ],
         temperature=0,
-        max_tokens=250,
+        max_tokens=150 if options else 500,
     )
 
     answer = response.choices[0].message.content.strip()
@@ -74,4 +79,7 @@ def solve_question(question, options=None):
     if not answer:
         raise RuntimeError("Model returned an empty answer")
 
-    return answer.splitlines()[0].strip()
+    if options:
+        return answer.splitlines()[0].strip()
+
+    return answer

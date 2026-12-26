@@ -25,7 +25,17 @@ UI_PATTERNS = [
     re.compile(r"^.*уже есть аккаунт\??.*$", re.I),
     re.compile(r"^.*пройти ещ[её] раз.*$", re.I),
     re.compile(r"^нельзя\.\s*[\d\s»xX]*$", re.I),
+    re.compile(r"^.*recruiter-ai\.ru.*$", re.I),
+    re.compile(r"^.*дайте ответ.*устно.*$", re.I),
+    re.compile(r"^.*сейчас не слышно звук.*$", re.I),
+    re.compile(r"^.*начинается\.*.*$", re.I),
+    re.compile(r"^.*[©®].*$", re.I),
 ]
+
+RECRUITER_QUESTION_PATTERN = re.compile(
+    r"[ВB][оo][nп][pр][оo][cс]\s*:\s*\d+\s*/\s*\d+",
+    re.I,
+)
 
 NAV_WORDS = {"ЛОГИКА", "ПАМЯТЬ", "ФИГУРЫ", "ПРОФИЛЬ"}
 
@@ -56,6 +66,47 @@ def clean_lines(text):
         result.append(line)
 
     return result
+
+
+def parse_recruiter_open_question(text):
+    if "recruiter-ai.ru" not in text.casefold():
+        return None
+
+    if "устно" not in text.casefold():
+        return None
+
+    match = RECRUITER_QUESTION_PATTERN.search(text)
+    if not match:
+        return None
+
+    tail = text[match.end():]
+    question = re.split(
+        r"Пожалуйста\s*,?\s*дайте\s+ответ",
+        tail,
+        maxsplit=1,
+        flags=re.I,
+    )[0]
+    question = " ".join(question.split())
+
+    if "?" in question:
+        question = question.split("?", 1)[0].rstrip() + "?"
+
+    question = re.sub(r"[CС]/[CС][OОD]", "CI/CD", question)
+    question = re.sub(
+        r"(?<!\w)(?:laC|IaC|ИаС)(?!\w)",
+        "IaC",
+        question,
+    )
+
+    if len(question) < 10 or not any(char.isalpha() for char in question):
+        return None
+
+    return {
+        "question": question,
+        "options": [],
+        "question_type": "open_ended",
+        "confidence": "unverified",
+    }
 
 
 def split_inline_options(line):
@@ -152,6 +203,10 @@ def parse_paragraph_options(text):
 
 
 def parse_question(text):
+    recruiter_result = parse_recruiter_open_question(text)
+    if recruiter_result is not None:
+        return recruiter_result
+
     paragraph_result = parse_paragraph_options(text)
     if paragraph_result is not None:
         return paragraph_result
